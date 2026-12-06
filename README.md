@@ -1,0 +1,73 @@
+# libwindowhost
+
+`windowhost` は主窓と親付き補助窓を扱う C17 の静的ライブラリです。作成と表示、閉鎖の保留と決定、フォーカス要求、内容領域のサイズと表示倍率を公開 C API で扱います。
+
+公開ヘッダーの [windowhost.h](include/windowhost/windowhost.h) は C と C++ から使えます。Objective-C と Objective-C++ では [macos.h](include/windowhost/macos.h) から AppKit の型付きハンドルも借用できます。`src/window_host.c` が状態と寿命を管理し、`src/platform.h` を介して `src/macos/` の AppKit 実装に接続します。Win32 バックエンドは今後の作業です。
+
+## macOS でのビルドとインストール
+
+CMake 3.24 以上と macOS SDK（Xcode または Command Line Tools）が必要です。以下は macOS 14 以降のログインセッションで、リポジトリのルートから実行する例です。実窓試験は WindowServer に接続できるセッションで実行してください。
+
+```sh
+build="$PWD/build"
+prefix="$build/prefix"
+cmake -S . -B "$build" -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0
+cmake --build "$build"
+ctest --test-dir "$build" --output-on-failure --no-tests=error
+cmake --install "$build" --prefix "$prefix"
+```
+
+| CTest | 確認する範囲 |
+| --- | --- |
+| `window_host_lifecycle` | テスト用バックエンドを使う純 C 試験。親の表示・最小化への追従、フォーカス要求と通知の区別、倍率変更、閉鎖要求の重複・取消し・再要求、古い ID の拒否、子から親への閉鎖順を確認します。 |
+| `window_host_macos_smoke` | 透明な AppKit 実窓で、ネイティブの親子関係、内容サイズと倍率、閉じる操作から C コールバックへの配送、閉鎖後のハンドルと通知の扱いを確認します。 |
+| `window_host_installed_package` | インストール先を移設し、独立した純 C と AppKit のプロジェクトをパッケージ設定から構成・リンク・実行します。AppKit 側では二窓を表示し、ホスト所有のビューを借用した内容ビューに取り付け、閉鎖の承認前に取り外します。子から親への閉鎖通知と借用ハンドルの失効も確認します。 |
+
+## 別の CMake プロジェクトから使う
+
+利用側で次のようにターゲットをリンクします。`windowhost::windowhost` がヘッダーの検索パスとリンクに必要な macOS フレームワークを伝えます。
+
+```cmake
+find_package(windowhost CONFIG REQUIRED)
+target_link_libraries(my_app PRIVATE windowhost::windowhost)
+```
+
+純 C の最小プロジェクトは [tests/installed-consumer](tests/installed-consumer)、実窓を開く AppKit サンプルは [tests/installed-appkit-consumer](tests/installed-appkit-consumer) にあります。インストールした接頭辞を利用側の構成時に渡します。AppKit サンプルはログインセッションで実行してください。
+
+```sh
+consumer="$(mktemp -d)"
+for project in installed-consumer installed-appkit-consumer; do
+    cp -R "tests/$project" "$consumer/$project"
+    cmake -S "$consumer/$project" -B "$consumer/$project-build" -DCMAKE_PREFIX_PATH="$prefix"
+    cmake --build "$consumer/$project-build"
+    ctest --test-dir "$consumer/$project-build" --output-on-failure --no-tests=error
+done
+```
+
+## ホストアプリと API の契約
+
+- **UI スレッドとイベントループ**。macOS ではホストアプリがメインスレッドで `NSApplication` を初期化してイベントループを運転します。C API と借用ハンドルは同じメインスレッドで使います。ホストが確認シートの表示、文言、応答を担当します。
+- **表示とフォーカス**。作成直後の窓は非表示です。補助窓の表示要求は保持され、親が非表示または最小化されると補助窓も隠れ、親の復帰時に再表示されます。`wh_window_request_focus` はキーウィンドウ化を AppKit に要求します。実際の状態は AppKit の通知を反映する `wh_state.focused` で確認します。
+- **内容サイズ**。`wh_metrics` はタイトルバーを除く内容領域の論理サイズ、バッキング領域のピクセルサイズ、表示倍率を返します。変更は `WH_METRICS_CHANGED` で通知します。
+- **閉鎖要求とコールバック**。閉鎖要求は `WH_CLOSE_REQUESTED` を同期配送します。応答まで同じ要求 ID が使われ、重複した要求ではイベントを再配送しません。取消し後の再要求には新しい ID が割り当てられます。決定済みの ID は `WH_STALE_CLOSE_REQUEST` になります。ハンドラーを登録していない窓は要求を即時承認します。
+- **コールバック中の操作**。イベントの内容はコールバックの間だけ有効です。状態・サイズ・生存中のネイティブハンドルを参照でき、保留済みの ID も取得できます。`WH_CLOSE_REQUESTED` の処理中は、配送中の要求をその場で承認・取消しできます。これによって `WH_CLOSED` や `WH_STATE_CHANGED` が同期的に入れ子で届く場合があります。同じコンテキストの他の変更、窓の作成・破棄、確認シートの表示はイベントループに戻してから行います。
+- **閉鎖と破棄**。親を承認または明示破棄すると、子孫の保留中の要求も終了し、子から親の順に閉じて `WH_CLOSED` を通知します。`wh_window_destroy` は開いている窓を確認なしで閉じ、その窓の C ハンドルを解放します。子を含む全ハンドルをそれぞれ一度ずつ破棄してから `wh_context_destroy` を呼びます。`userdata` は対応するハンドルの破棄が戻るまでホストが保持します。
+- **借用ハンドルと内容の切り離し**。`wh_macos_window` と `wh_macos_content_view` は窓が生存している間だけ利用できます。閉鎖処理が始まると `nil` を返すため、保存したポインターの利用もその時点で終えます。ホストは内容ビューにサブビューを追加でき、ライブラリが窓、内容ビュー、デリゲートを管理します。ホスト所有の描画ビューや入力欄を後で再利用する場合は、閉鎖の承認または明示破棄の前に、対象の子孫も含めてビューを切り離し、編集や描画を停止します。シートを出している場合は応答処理を済ませてから閉鎖を承認します。閉鎖は `wh_window_request_close` と `wh_window_resolve_close` で管理し、破棄した C ハンドルには再アクセスしません。
+
+## 二窓デモ
+
+```sh
+open "$build/Window Host Demo.app"
+```
+
+1. **Show panel** と **Hide panel** で補助窓の表示を切り替えます。**Focus panel** と補助窓の **Focus main window** でキーウィンドウを切り替え、主窓の最小化・復元に補助窓が追従することを確認します。
+2. **Resize main window** または窓枠のドラッグで主窓をリサイズし、論理サイズ、ピクセルサイズ、倍率の表示を確認します。倍率の異なる画面がある場合は、窓を画面間で移動します。
+3. 主窓の入力欄に文字を入れ、赤い閉じるボタンまたは **Request close** を押します。確認シートで **Keep Open** を選ぶと入力欄へ戻ります。再度閉鎖を要求して **Close** を選ぶと、補助窓と主窓が閉じ、デモが終了します。補助窓の赤い閉じるボタンはパネルを非表示にします。
+
+## 初期実装の検証結果
+
+macOS 15.8.3（arm64）で、クリーンな Release ビルド、CTest 全 3 件、インストールが成功しました。ログインセッションでの AppKit 実窓試験では 560 × 320 pt、1120 × 640 px、2.0 倍を確認しました。インストール先を移設した後も、別ディレクトリの C と C++ のプロジェクトから構成・リンク・実行できました。
+
+デモの GUI で、補助窓と主窓のフォーカス切り替え、確認シートでの取消し、入力内容とフォーカスの復帰、再要求を承認した際の終了を確認しました。主窓には 500 × 340 pt、1000 × 680 px、2.00 倍と表示されました。異なる倍率の物理モニター間の移動と Windows での実行は未確認です。
+
+インストール済みパッケージに対する外部 AppKit サンプルも、同じ macOS のログインセッションで合格しました。移設したパッケージを使う CTest は Unix Makefiles と Ninja Multi-Config の両方で通過しました。

@@ -15,12 +15,13 @@ if(NOT EXISTS "${package}/windowhostConfig.cmake")
     message(FATAL_ERROR "windowhostConfig.cmake was not installed to ${package}")
 endif()
 
-foreach(consumer IN ITEMS installed-consumer installed-appkit-consumer)
+foreach(consumer IN ITEMS installed-consumer installed-native-consumer)
     file(COPY "${CMAKE_CURRENT_LIST_DIR}/${consumer}" DESTINATION "${test_dir}")
     set(consumer_build "${test_dir}/${consumer}-build")
     execute_process(COMMAND "${CMAKE_COMMAND}"
         -S "${test_dir}/${consumer}" -B "${consumer_build}"
         "-Dwindowhost_DIR=${package}"
+        "-Dlibcocoa_DIR=${libcocoa_dir}"
         "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}"
         "-DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}"
         "-DCMAKE_OSX_SYSROOT=${CMAKE_OSX_SYSROOT}"

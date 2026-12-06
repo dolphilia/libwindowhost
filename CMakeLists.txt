@@ -20,26 +20,23 @@ if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
     return()
 endif()
 
-enable_language(OBJC)
-set(CMAKE_OBJC_STANDARD 17)
-set(CMAKE_OBJC_STANDARD_REQUIRED ON)
-set(CMAKE_OBJC_EXTENSIONS OFF)
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-add_library(windowhost STATIC src/window_host.c src/macos/macos.m)
+if(NOT TARGET libcocoa::libcocoa)
+    find_package(libcocoa CONFIG REQUIRED)
+endif()
+add_library(windowhost STATIC src/window_host.c src/macos/macos.c)
 add_library(windowhost::windowhost ALIAS windowhost)
 target_include_directories(windowhost
     PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
         "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
     PRIVATE src)
-target_compile_options(windowhost PRIVATE $<$<COMPILE_LANGUAGE:OBJC>:-fobjc-arc>)
-target_link_libraries(windowhost PRIVATE "$<LINK_LIBRARY:FRAMEWORK,AppKit,Foundation>" objc)
+target_link_libraries(windowhost PRIVATE libcocoa::libcocoa)
 
-add_executable(window_host_demo MACOSX_BUNDLE examples/two-windows/main.m)
-target_link_libraries(window_host_demo PRIVATE windowhost::windowhost)
-target_compile_options(window_host_demo PRIVATE -fobjc-arc)
+add_executable(window_host_demo MACOSX_BUNDLE examples/two-windows/main.c)
+target_link_libraries(window_host_demo PRIVATE windowhost::windowhost libcocoa::libcocoa)
 set_target_properties(window_host_demo PROPERTIES
     OUTPUT_NAME "Window Host Demo"
     MACOSX_BUNDLE_GUI_IDENTIFIER "org.libwindowhost.demo")
@@ -62,9 +59,8 @@ install(FILES
     DESTINATION "${windowhost_package_dir}")
 
 if(BUILD_TESTING)
-    add_executable(window_host_macos_smoke tests/macos_smoke.m)
-    target_link_libraries(window_host_macos_smoke PRIVATE windowhost::windowhost)
-    target_compile_options(window_host_macos_smoke PRIVATE -fobjc-arc)
+    add_executable(window_host_macos_smoke tests/macos_smoke.c)
+    target_link_libraries(window_host_macos_smoke PRIVATE windowhost::windowhost libcocoa::libcocoa)
     add_test(NAME window_host_macos_smoke COMMAND window_host_macos_smoke)
 
     add_test(NAME window_host_installed_package
@@ -72,6 +68,7 @@ if(BUILD_TESTING)
             "-Dbuild_dir=${CMAKE_CURRENT_BINARY_DIR}"
             "-Dtest_dir=${CMAKE_CURRENT_BINARY_DIR}/Testing/windowhost-installed/$<CONFIG>"
             "-Dpackage_dir=${windowhost_package_dir}"
+            "-Dlibcocoa_dir=${libcocoa_DIR}"
             "-Dconfig=$<CONFIG>"
             "-Dctest_command=${CMAKE_CTEST_COMMAND}"
             "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}"

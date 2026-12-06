@@ -1,4 +1,7 @@
 @PACKAGE_INIT@
 
+include(CMakeFindDependencyMacro)
+find_dependency(libcocoa CONFIG)
+
 include("${CMAKE_CURRENT_LIST_DIR}/windowhostTargets.cmake")
 check_required_components(windowhost)

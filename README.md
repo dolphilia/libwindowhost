@@ -1,5 +1,7 @@
 # libwindowhost
 
+macOS のビルドには `libcocoa::libcocoa` が必要です。単体で構成するときは、インストール済みの libcocoa を `CMAKE_PREFIX_PATH` から指定します。
+
 `windowhost` は主窓と親付き補助窓を扱う C17 の静的ライブラリです。作成と表示、閉鎖の保留と決定、フォーカス要求、内容領域のサイズと表示倍率を公開 C API で扱います。
 
 公開ヘッダーの [windowhost.h](include/windowhost/windowhost.h) は C と C++ から使えます。Objective-C と Objective-C++ では [macos.h](include/windowhost/macos.h) から AppKit の型付きハンドルも借用できます。`src/window_host.c` が状態と寿命を管理し、`src/platform.h` を介して `src/macos/` の AppKit 実装に接続します。Win32 バックエンドは今後の作業です。
@@ -20,8 +22,8 @@ cmake --install "$build" --prefix "$prefix"
 | CTest | 確認する範囲 |
 | --- | --- |
 | `window_host_lifecycle` | テスト用バックエンドを使う純 C 試験。親の表示・最小化への追従、フォーカス要求と通知の区別、倍率変更、閉鎖要求の重複・取消し・再要求、古い ID の拒否、子から親への閉鎖順を確認します。 |
-| `window_host_macos_smoke` | 透明な AppKit 実窓で、ネイティブの親子関係、内容サイズと倍率、閉じる操作から C コールバックへの配送、閉鎖後のハンドルと通知の扱いを確認します。 |
-| `window_host_installed_package` | インストール先を移設し、独立した純 C と AppKit のプロジェクトをパッケージ設定から構成・リンク・実行します。AppKit 側では二窓を表示し、ホスト所有のビューを借用した内容ビューに取り付け、閉鎖の承認前に取り外します。子から親への閉鎖通知と借用ハンドルの失効も確認します。 |
+| `window_host_macos_smoke` | `libcocoa` 経由で透明な実窓を作り、親子関係、内容サイズと倍率、閉じる操作から C コールバックへの配送、借用窓の閉鎖を確認します。 |
+| `window_host_installed_package` | インストール先を移設し、C のみを有効にした独立プロジェクトを構成・リンク・実行します。二窓を表示する試験では、ホスト所有のビューを借用した内容ビューに取り付け、閉鎖の承認前に取り外します。子から親への閉鎖通知と借用ハンドルの失効も確認します。 |
 
 ## 別の CMake プロジェクトから使う
 
@@ -32,11 +34,11 @@ find_package(windowhost CONFIG REQUIRED)
 target_link_libraries(my_app PRIVATE windowhost::windowhost)
 ```
 
-純 C の最小プロジェクトは [tests/installed-consumer](tests/installed-consumer)、実窓を開く AppKit サンプルは [tests/installed-appkit-consumer](tests/installed-appkit-consumer) にあります。インストールした接頭辞を利用側の構成時に渡します。AppKit サンプルはログインセッションで実行してください。
+純 C の最小プロジェクトは [tests/installed-consumer](tests/installed-consumer)、`libcocoa` で実窓を開く C サンプルは [tests/installed-native-consumer](tests/installed-native-consumer) にあります。インストールした接頭辞を利用側の構成時に渡します。実窓のサンプルはログインセッションで実行してください。
 
 ```sh
 consumer="$(mktemp -d)"
-for project in installed-consumer installed-appkit-consumer; do
+for project in installed-consumer installed-native-consumer; do
     cp -R "tests/$project" "$consumer/$project"
     cmake -S "$consumer/$project" -B "$consumer/$project-build" -DCMAKE_PREFIX_PATH="$prefix"
     cmake --build "$consumer/$project-build"

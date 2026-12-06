@@ -3,12 +3,15 @@
 
 #include <windowhost/windowhost.h>
 
-#ifndef __OBJC__
-#error "Include windowhost/macos.h from Objective-C or Objective-C++."
-#endif
-
+#ifdef __OBJC__
 @class NSWindow;
 @class NSView;
+typedef NSWindow *wh_macos_window_ref;
+typedef NSView *wh_macos_view_ref;
+#else
+typedef void *wh_macos_window_ref;
+typedef void *wh_macos_view_ref;
+#endif
 
 #ifdef __cplusplus
 extern "C" {
@@ -18,15 +21,15 @@ extern "C" {
    subviews or present a sheet. Window ownership, the content view and the
    delegate stay with the library. Both functions return nil during and after
    close. The C handle must still be valid. */
-NSWindow *wh_macos_window(const wh_window *window);
-NSView *wh_macos_content_view(const wh_window *window);
+wh_macos_window_ref wh_macos_window(const wh_window *window);
+wh_macos_view_ref wh_macos_content_view(const wh_window *window);
 
 /* Creates a borderless, key-capable palette attached to an existing AppKit
    window. Call on the main thread. options->owner must be NULL. The parent and
    its delegate remain under host ownership. Minimizing the parent temporarily
    hides the palette. Closing the parent closes the palette and sends WH_CLOSED.
    The caller owns the palette handle through wh_window_destroy. */
-wh_result wh_macos_palette_create(wh_context *context, NSWindow *parent,
+wh_result wh_macos_palette_create(wh_context *context, wh_macos_window_ref parent,
                                   const wh_window_options *options, wh_window **out);
 
 /* Manages an initially hidden child window whose style, views and delegate
@@ -34,7 +37,7 @@ wh_result wh_macos_palette_create(wh_context *context, NSWindow *parent,
    Apply show, focus and close through the returned
    handle. The parent remains under host ownership. The window's delegate
    remains its host delegate throughout. options->owner must be NULL. */
-wh_result wh_macos_attach_child(wh_context *context, NSWindow *parent, NSWindow *child,
+wh_result wh_macos_attach_child(wh_context *context, wh_macos_window_ref parent, wh_macos_window_ref child,
                                 const wh_window_options *options, wh_window **out);
 
 /* Moves the content origin in AppKit screen points, measured from the bottom

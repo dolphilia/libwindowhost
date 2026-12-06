@@ -12,9 +12,9 @@ if(BUILD_TESTING)
     add_test(NAME window_host_lifecycle COMMAND window_host_tests)
 endif()
 
-if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin")
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT WIN32)
     if(NOT BUILD_TESTING)
-        message(FATAL_ERROR "The windowhost native backend requires macOS.")
+        message(FATAL_ERROR "The windowhost native backend requires macOS or Windows.")
     endif()
     message(STATUS "Only the portable lifecycle test is available on this platform.")
     return()
@@ -23,23 +23,32 @@ endif()
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-if(NOT TARGET libcocoa::libcocoa)
-    find_package(libcocoa CONFIG REQUIRED)
-endif()
-add_library(windowhost STATIC src/window_host.c src/macos/macos.c)
+add_library(windowhost STATIC src/window_host.c)
 add_library(windowhost::windowhost ALIAS windowhost)
 target_include_directories(windowhost
     PUBLIC
         "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
         "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>"
     PRIVATE src)
-target_link_libraries(windowhost PRIVATE libcocoa::libcocoa)
+if(WIN32)
+    target_sources(windowhost PRIVATE src/win32/window.c)
+    set(windowhost_native_header include/windowhost/win32.h)
+    target_compile_definitions(windowhost PRIVATE _WIN32_WINNT=0x0A00)
+    target_link_libraries(windowhost PRIVATE user32)
+else()
+    if(NOT TARGET libcocoa::libcocoa)
+        find_package(libcocoa CONFIG REQUIRED)
+    endif()
+    set(windowhost_native_header include/windowhost/macos.h)
+    target_sources(windowhost PRIVATE src/macos/macos.c)
+    target_link_libraries(windowhost PRIVATE libcocoa::libcocoa)
 
-add_executable(window_host_demo MACOSX_BUNDLE examples/two-windows/main.c)
-target_link_libraries(window_host_demo PRIVATE windowhost::windowhost libcocoa::libcocoa)
-set_target_properties(window_host_demo PROPERTIES
-    OUTPUT_NAME "Window Host Demo"
-    MACOSX_BUNDLE_GUI_IDENTIFIER "org.libwindowhost.demo")
+    add_executable(window_host_demo MACOSX_BUNDLE examples/two-windows/main.c)
+    target_link_libraries(window_host_demo PRIVATE windowhost::windowhost libcocoa::libcocoa)
+    set_target_properties(window_host_demo PROPERTIES
+        OUTPUT_NAME "Window Host Demo"
+        MACOSX_BUNDLE_GUI_IDENTIFIER "org.libwindowhost.demo")
+endif()
 
 set(windowhost_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/windowhost")
 configure_package_config_file(cmake/windowhostConfig.cmake.in
@@ -49,7 +58,7 @@ write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/windowhostConfigVe
     COMPATIBILITY SameMinorVersion)
 install(TARGETS windowhost EXPORT windowhostTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-install(FILES include/windowhost/windowhost.h include/windowhost/macos.h
+install(FILES include/windowhost/windowhost.h "${windowhost_native_header}"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/windowhost")
 install(EXPORT windowhostTargets NAMESPACE windowhost::
     DESTINATION "${windowhost_package_dir}")
@@ -58,7 +67,12 @@ install(FILES
     "${CMAKE_CURRENT_BINARY_DIR}/windowhostConfigVersion.cmake"
     DESTINATION "${windowhost_package_dir}")
 
-if(BUILD_TESTING)
+if(BUILD_TESTING AND WIN32)
+    add_executable(window_host_win32_smoke tests/win32_smoke.c)
+    target_compile_definitions(window_host_win32_smoke PRIVATE _WIN32_WINNT=0x0A00)
+    target_link_libraries(window_host_win32_smoke PRIVATE windowhost::windowhost)
+    add_test(NAME window_host_win32_smoke COMMAND window_host_win32_smoke)
+elseif(BUILD_TESTING)
     add_executable(window_host_macos_smoke tests/macos_smoke.c)
     target_link_libraries(window_host_macos_smoke PRIVATE windowhost::windowhost libcocoa::libcocoa)
     add_test(NAME window_host_macos_smoke COMMAND window_host_macos_smoke)

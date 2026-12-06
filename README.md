@@ -4,7 +4,9 @@ macOS のビルドには `libcocoa::libcocoa` が必要です。単体で構成�
 
 `windowhost` は主窓と親付き補助窓を扱う C17 の静的ライブラリです。作成と表示、閉鎖の保留と決定、フォーカス要求、内容領域のサイズと表示倍率を公開 C API で扱います。
 
-公開ヘッダーの [windowhost.h](include/windowhost/windowhost.h) は C と C++ から使えます。Objective-C と Objective-C++ では [macos.h](include/windowhost/macos.h) から AppKit の型付きハンドルも借用できます。`src/window_host.c` が状態と寿命を管理し、`src/platform.h` を介して `src/macos/` の AppKit 実装に接続します。Win32 バックエンドは今後の作業です。
+公開ヘッダーの [windowhost.h](include/windowhost/windowhost.h) は C と C++ から使えます。Objective-C と Objective-C++ では [macos.h](include/windowhost/macos.h) から AppKit の型付きハンドルも借用できます。`src/window_host.c` が状態と寿命を管理し、`src/platform.h` を介してOSの実装に接続します。
+
+Win32バックエンドでは、アプリがDPI認識を設定し、GUIスレッドから `wh_win32_initialize` を呼び出してメッセージループを実行します。`wh_win32_window` はそのスレッドで閉鎖まで有効な `HWND` を返します。親窓と所有パネルの表示・最小化・復元、クライアント寸法、閉鎖は共通APIへ通知します。Windows 10以降を対象とします。Windows 11 ARM64（ビルド26100.1742）でARM64ネイティブとx64エミュレーションを実行し、所有パネル、寸法変更、最小化・復元、閉鎖取消しと子から親への閉鎖順を確認しました。 [Win32ヘッダー](include/windowhost/win32.h)
 
 ## macOS でのビルドとインストール
 
@@ -72,6 +74,6 @@ open "$build/Window Host Demo.app"
 
 macOS 15.8.3（arm64）で、クリーンな Release ビルド、CTest 全 3 件、インストールが成功しました。ログインセッションでの AppKit 実窓試験では 560 × 320 pt、1120 × 640 px、2.0 倍を確認しました。インストール先を移設した後も、別ディレクトリの C と C++ のプロジェクトから構成・リンク・実行できました。
 
-デモの GUI で、補助窓と主窓のフォーカス切り替え、確認シートでの取消し、入力内容とフォーカスの復帰、再要求を承認した際の終了を確認しました。主窓には 500 × 340 pt、1000 × 680 px、2.00 倍と表示されました。異なる倍率の物理モニター間の移動と Windows での実行は未確認です。
+macOSデモの GUI で、補助窓と主窓のフォーカス切り替え、確認シートでの取消し、入力内容とフォーカスの復帰、再要求を承認した際の終了を確認しました。主窓には 500 × 340 pt、1000 × 680 px、2.00 倍と表示されました。
 
 インストール済みパッケージに対する外部 AppKit サンプルも、同じ macOS のログインセッションで合格しました。移設したパッケージを使う CTest は Unix Makefiles と Ninja Multi-Config の両方で通過しました。

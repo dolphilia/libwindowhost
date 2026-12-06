@@ -21,6 +21,26 @@ extern "C" {
 NSWindow *wh_macos_window(const wh_window *window);
 NSView *wh_macos_content_view(const wh_window *window);
 
+/* Creates a borderless, key-capable palette attached to an existing AppKit
+   window. Call on the main thread. options->owner must be NULL. The parent and
+   its delegate remain under host ownership. Minimizing the parent temporarily
+   hides the palette. Closing the parent closes the palette and sends WH_CLOSED.
+   The caller owns the palette handle through wh_window_destroy. */
+wh_result wh_macos_palette_create(wh_context *context, NSWindow *parent,
+                                  const wh_window_options *options, wh_window **out);
+
+/* Manages an initially hidden child window whose style, views and delegate
+   are supplied by the host. Set releasedWhenClosed to NO before attachment.
+   Apply show, focus and close through the returned
+   handle. The parent remains under host ownership. The window's delegate
+   remains its host delegate throughout. options->owner must be NULL. */
+wh_result wh_macos_attach_child(wh_context *context, NSWindow *parent, NSWindow *child,
+                                const wh_window_options *options, wh_window **out);
+
+/* Moves the content origin in AppKit screen points, measured from the bottom
+   left of the primary screen. The live window may be hidden. */
+wh_result wh_macos_set_content_origin(wh_window *window, double x, double y);
+
 #ifdef __cplusplus
 }
 #endif

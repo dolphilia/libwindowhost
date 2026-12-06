@@ -20,7 +20,7 @@ struct wh_window {
     wh_state state;
     wh_metrics metrics;
     uint64_t last_close;
-    bool closing, requested_shown;
+    bool closing, requested_shown, native_parent_minimized;
 };
 
 static bool live(const wh_window *window)
@@ -68,6 +68,12 @@ wh_result wh_context_destroy(wh_context *context)
 
 wh_result wh_window_create(wh_context *context, const wh_window_options *options, wh_window **out)
 {
+    return wh_window_create_platform(context, options, NULL, out);
+}
+
+wh_result wh_window_create_platform(wh_context *context, const wh_window_options *options,
+                                    void *platform_options, wh_window **out)
+{
     if (!out) return WH_INVALID_ARGUMENT;
     *out = NULL;
     if (!context || !options || !options->title || !valid_size(options->width, options->height))
@@ -82,7 +88,7 @@ wh_result wh_window_create(wh_context *context, const wh_window_options *options
     window->owner = options->owner;
     window->handler = options->handler;
     window->userdata = options->userdata;
-    window->native = wh_platform_create(window, options);
+    window->native = wh_platform_create(window, options, platform_options);
     if (!window->native) {
         free(window);
         return WH_PLATFORM_ERROR;
@@ -136,7 +142,7 @@ static void apply_visibility(wh_window *window)
 {
     if (!live(window)) return;
     wh_window *owner = window->owner;
-    const bool shown = window->requested_shown && (!owner || (live(owner)
+    const bool shown = window->requested_shown && !window->native_parent_minimized && (!owner || (live(owner)
         && owner->state.shown && !owner->state.minimized));
     if (shown != window->state.shown) {
         window->state.shown = shown;
@@ -233,6 +239,16 @@ void *wh_live_native(const wh_window *window)
     return wh_platform_is_ui_thread() && live(window) ? window->native : NULL;
 }
 
+wh_result wh_native_for_mutation(wh_window *window, void **out)
+{
+    if (!window) return WH_INVALID_ARGUMENT;
+    if (!wh_platform_is_ui_thread()) return WH_WRONG_THREAD;
+    if (window->context->dispatch_depth) return WH_BUSY;
+    if (!live(window)) return WH_INVALID_STATE;
+    *out = window->native;
+    return WH_OK;
+}
+
 void wh_native_metrics_changed(wh_window *window)
 {
     if (!live(window)) return;
@@ -257,4 +273,16 @@ void wh_native_minimized_changed(wh_window *window, bool minimized)
     window->state.minimized = minimized;
     apply_visibility(window);
     if (live(window)) emit(window, WH_STATE_CHANGED);
+}
+
+void wh_native_parent_minimized_changed(wh_window *window, bool minimized)
+{
+    if (!live(window) || window->native_parent_minimized == minimized) return;
+    window->native_parent_minimized = minimized;
+    apply_visibility(window);
+}
+
+void wh_native_closed(wh_window *window)
+{
+    finish_close(window);
 }

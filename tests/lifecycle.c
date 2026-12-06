@@ -21,8 +21,9 @@ static unsigned close_order;
 bool wh_platform_is_ui_thread(void) { return ui_thread; }
 bool wh_platform_ready(void) { return true; }
 
-void *wh_platform_create(wh_window *window, const wh_window_options *options)
+void *wh_platform_create(wh_window *window, const wh_window_options *options, void *platform_options)
 {
+    (void)platform_options;
     (void)window;
     fake_window *native = calloc(1, sizeof(*native));
     CHECK(native);

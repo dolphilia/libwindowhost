@@ -16,6 +16,12 @@ typedef struct {
     unsigned close_requests, resizes, closed;
 } Observations;
 
+@interface SmokeChildDelegate : NSObject <NSWindowDelegate>
+@end
+
+@implementation SmokeChildDelegate
+@end
+
 static void on_event(wh_window *window, const wh_event *event, void *userdata)
 {
     Observations *observations = userdata;
@@ -29,6 +35,64 @@ static void on_event(wh_window *window, const wh_event *event, void *userdata)
         CHECK(wh_macos_window(window) == nil);
         CHECK(wh_macos_content_view(window) == nil);
     }
+}
+
+static void check_existing_parent(wh_context *context)
+{
+    NSWindow *parent = [[NSWindow alloc] initWithContentRect:NSMakeRect(100, 160, 320, 240)
+        styleMask:NSWindowStyleMaskTitled backing:NSBackingStoreBuffered defer:NO];
+    parent.releasedWhenClosed = NO;
+    parent.alphaValue = 0;
+    [parent orderFront:nil];
+
+    Observations events = {0};
+    wh_window *palette = NULL;
+    const wh_window_options options = {"Existing parent palette", 180, 55, NULL, on_event, &events};
+    CHECK(wh_macos_palette_create(context, nil, &options, &palette) == WH_INVALID_ARGUMENT);
+    CHECK(wh_macos_palette_create(context, parent, &options, &palette) == WH_OK);
+    NSWindow *native_palette = wh_macos_window(palette);
+    native_palette.alphaValue = 0;
+    CHECK(native_palette.styleMask == NSWindowStyleMaskBorderless && native_palette.canBecomeKeyWindow);
+    CHECK(wh_macos_set_content_origin(palette, 200, 240) == WH_OK);
+    CHECK(NSEqualPoints(native_palette.frame.origin, NSMakePoint(200, 240)));
+    CHECK(wh_window_set_shown(palette, true) == WH_OK && native_palette.parentWindow == parent);
+
+    NSNotificationCenter *center = NSNotificationCenter.defaultCenter;
+    [center postNotificationName:NSWindowDidMiniaturizeNotification object:parent];
+    wh_state state;
+    CHECK(wh_window_get_state(palette, &state) == WH_OK && !state.shown);
+    CHECK(!native_palette.visible && native_palette.parentWindow == nil);
+    [center postNotificationName:NSWindowDidDeminiaturizeNotification object:parent];
+    CHECK(wh_window_get_state(palette, &state) == WH_OK && state.shown);
+    CHECK(native_palette.visible && native_palette.parentWindow == parent);
+    CHECK(NSEqualPoints(native_palette.frame.origin, NSMakePoint(200, 240)));
+
+    NSWindow *child = [[NSWindow alloc] initWithContentRect:NSMakeRect(120, 240, 160, 110)
+        styleMask:NSWindowStyleMaskTitled | NSWindowStyleMaskClosable backing:NSBackingStoreBuffered defer:NO];
+    child.releasedWhenClosed = NO;
+    child.alphaValue = 0;
+    __attribute__((objc_precise_lifetime)) SmokeChildDelegate *delegate = [SmokeChildDelegate new];
+    child.delegate = delegate;
+    NSView *content = child.contentView;
+    Observations child_events = {0};
+    wh_window *attached = NULL;
+    const wh_window_options child_options = {"Attached child", 160, 110, NULL, on_event, &child_events};
+    CHECK(wh_macos_attach_child(context, parent, child, &child_options, &attached) == WH_OK);
+    CHECK(wh_macos_window(attached) == child && wh_macos_content_view(attached) == content);
+    CHECK(wh_window_set_shown(attached, true) == WH_OK && child.parentWindow == parent);
+    CHECK(child.delegate == delegate);
+    [child close];
+    CHECK(child_events.closed == 1 && wh_macos_window(attached) == nil && child.delegate == delegate);
+    CHECK(!child.visible && child.parentWindow == nil);
+    CHECK(wh_window_destroy(attached) == WH_OK);
+    CHECK(parent.visible);
+
+    [parent close];
+    CHECK(events.closed == 1 && events.close_requests == 0);
+    CHECK(wh_macos_window(palette) == nil && native_palette.parentWindow == nil);
+    CHECK(wh_macos_set_content_origin(palette, 240, 260) == WH_INVALID_STATE);
+    CHECK(wh_window_destroy(palette) == WH_OK);
+    puts("Existing AppKit parent: ordering, position, visibility and closing passed");
 }
 
 int main(void)
@@ -92,6 +156,7 @@ int main(void)
         CHECK(!native.visible && !native_panel.visible && native_panel.parentWindow == nil);
         CHECK(wh_window_destroy(panel) == WH_OK);
         CHECK(wh_window_destroy(main_window) == WH_OK);
+        check_existing_parent(context);
         CHECK(wh_context_destroy(context) == WH_OK);
         // A retained delegate may still receive a late notification without a live C handle.
         [delegate windowDidResize:[NSNotification notificationWithName:NSWindowDidResizeNotification object:native]];

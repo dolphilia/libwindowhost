@@ -87,6 +87,11 @@ int main(void)
     CHECK(wh_input_set_cursor_areas(input, NULL, 0) == WH_OK);
     CHECK(libcocoa_input_view_cursor_at(view, 10, 10) == LIBCOCOA_CURSOR_TEXT);
 
+    CHECK(wh_input_set_key_repeat(input, 0.3, 0.05) == WH_OK);
+    CHECK(wh_input_set_key_repeat(input, 0.3, 0) == WH_INVALID_ARGUMENT);
+    CHECK(wh_input_set_key_repeat(input, 0, 0) == WH_OK);
+    CHECK(wh_input_set_key_repeat(NULL, 0, 0) == WH_INVALID_ARGUMENT);
+
     wh_input_destroy(input);
     CHECK(wh_window_destroy(window) == WH_OK);
     CHECK(wh_context_destroy(context) == WH_OK);

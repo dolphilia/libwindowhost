@@ -138,6 +138,12 @@ wh_result wh_input_take_focus(wh_input *input)
     return libcocoa_input_view_take_focus(input->view) ? WH_OK : WH_PLATFORM_ERROR;
 }
 
+wh_result wh_input_set_key_repeat(wh_input *input, double delay, double interval)
+{
+    if (!input) return WH_INVALID_ARGUMENT;
+    return libcocoa_input_view_set_key_repeat(input->view, delay, interval) ? WH_OK : WH_INVALID_ARGUMENT;
+}
+
 wh_result wh_input_set_cursor_areas(wh_input *input, const wh_cursor_area *areas, size_t count)
 {
     static const libcocoa_cursor cursors[] = {

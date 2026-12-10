@@ -73,6 +73,11 @@ typedef struct wh_input wh_input;
  * The callback table is copied. */
 wh_result wh_input_create(wh_window *window, const wh_input_callbacks *callbacks, void *userdata, wh_input **out);
 wh_result wh_input_take_focus(wh_input *input);
+/* With two positive times in seconds, a held key is repeated by the library
+ * instead of the platform: new presses go to the text input after the delay and
+ * then at the interval, and wh_key reports them as repeats. Two zeros, the
+ * initial state, leave repetition to the platform. */
+wh_result wh_input_set_key_repeat(wh_input *input, double delay, double interval);
 
 typedef enum {
     WH_CURSOR_ARROW,

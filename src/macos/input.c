@@ -1,4 +1,5 @@
 #include <libcocoa/input_view.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
 #include <windowhost/macos_input.h>
@@ -135,6 +136,27 @@ wh_result wh_input_take_focus(wh_input *input)
 {
     if (!input) return WH_INVALID_ARGUMENT;
     return libcocoa_input_view_take_focus(input->view) ? WH_OK : WH_PLATFORM_ERROR;
+}
+
+wh_result wh_input_set_cursor_areas(wh_input *input, const wh_cursor_area *areas, size_t count)
+{
+    static const libcocoa_cursor cursors[] = {
+        LIBCOCOA_CURSOR_ARROW, LIBCOCOA_CURSOR_TEXT, LIBCOCOA_CURSOR_POINTING_HAND,
+        LIBCOCOA_CURSOR_RESIZE_LEFT_RIGHT, LIBCOCOA_CURSOR_RESIZE_UP_DOWN};
+    if (!input || (count && !areas) || count > SIZE_MAX / sizeof(libcocoa_cursor_area)) return WH_INVALID_ARGUMENT;
+    libcocoa_cursor_area *native = count ? malloc(count * sizeof(*native)) : NULL;
+    if (count && !native) return WH_OUT_OF_MEMORY;
+    for (size_t i = 0; i < count; ++i) {
+        if ((unsigned)areas[i].cursor > WH_CURSOR_RESIZE_UP_DOWN) {
+            free(native);
+            return WH_INVALID_ARGUMENT;
+        }
+        native[i] = (libcocoa_cursor_area){areas[i].x, areas[i].y, areas[i].width, areas[i].height,
+                                           cursors[areas[i].cursor]};
+    }
+    const bool set = libcocoa_input_view_set_cursor_areas(input->view, native, count);
+    free(native);
+    return set ? WH_OK : WH_INVALID_ARGUMENT;
 }
 
 void wh_input_destroy(wh_input *input)

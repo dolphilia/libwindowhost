@@ -73,6 +73,25 @@ typedef struct wh_input wh_input;
  * The callback table is copied. */
 wh_result wh_input_create(wh_window *window, const wh_input_callbacks *callbacks, void *userdata, wh_input **out);
 wh_result wh_input_take_focus(wh_input *input);
+
+typedef enum {
+    WH_CURSOR_ARROW,
+    WH_CURSOR_TEXT,
+    WH_CURSOR_POINTING_HAND,
+    WH_CURSOR_RESIZE_LEFT_RIGHT,
+    WH_CURSOR_RESIZE_UP_DOWN
+} wh_cursor;
+
+typedef struct {
+    double x, y, width, height; /* Logical content units from the top left. */
+    wh_cursor cursor;
+} wh_cursor_area;
+
+/* Chooses the pointer shown over parts of the window. The areas are copied and
+ * replace earlier ones. Later areas lie over earlier ones, and the arrow shows
+ * outside them all. With a count of zero the text pointer covers everything,
+ * as it does at first. */
+wh_result wh_input_set_cursor_areas(wh_input *input, const wh_cursor_area *areas, size_t count);
 void wh_input_destroy(wh_input *input);
 
 #ifdef __cplusplus

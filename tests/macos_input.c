@@ -1,3 +1,4 @@
+#include <libcocoa/input_view.h>
 #include <libcocoa/windows.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
@@ -62,6 +63,29 @@ int main(void)
     CHECK(seen.commands == 4 && seen.last == WH_COMMAND_PASTE);
     ((void (*)(void *, SEL, id))objc_msgSend)(view, sel_registerName("redo:"), nil);
     CHECK(seen.commands == 5 && seen.last == WH_COMMAND_REDO);
+
+    /* The text pointer covers everything until areas are given. */
+    CHECK(libcocoa_input_view_cursor_at(view, 10, 10) == LIBCOCOA_CURSOR_TEXT);
+    const wh_cursor_area areas[] = {
+        {0, 0, 50, 120, WH_CURSOR_ARROW},
+        {50, 0, 150, 120, WH_CURSOR_TEXT},
+        {47, 0, 7, 120, WH_CURSOR_RESIZE_LEFT_RIGHT}, /* Over both. */
+        {80, 40, 40, 30, WH_CURSOR_POINTING_HAND},    /* Inside one. */
+    };
+    CHECK(wh_input_set_cursor_areas(input, areas, 4) == WH_OK);
+    CHECK(libcocoa_input_view_cursor_at(view, 10, 10) == LIBCOCOA_CURSOR_ARROW);
+    CHECK(libcocoa_input_view_cursor_at(view, 48, 10) == LIBCOCOA_CURSOR_RESIZE_LEFT_RIGHT);
+    CHECK(libcocoa_input_view_cursor_at(view, 52, 10) == LIBCOCOA_CURSOR_RESIZE_LEFT_RIGHT);
+    CHECK(libcocoa_input_view_cursor_at(view, 60, 10) == LIBCOCOA_CURSOR_TEXT);
+    CHECK(libcocoa_input_view_cursor_at(view, 90, 50) == LIBCOCOA_CURSOR_POINTING_HAND);
+    CHECK(libcocoa_input_view_cursor_at(view, 250, 10) == LIBCOCOA_CURSOR_ARROW);
+    ((void (*)(void *, SEL))objc_msgSend)(view, sel_registerName("resetCursorRects"));
+    const wh_cursor_area broken = {0, 0, -1, 10, WH_CURSOR_TEXT};
+    CHECK(wh_input_set_cursor_areas(input, &broken, 1) == WH_INVALID_ARGUMENT);
+    CHECK(wh_input_set_cursor_areas(input, NULL, 1) == WH_INVALID_ARGUMENT);
+    CHECK(libcocoa_input_view_cursor_at(view, 90, 50) == LIBCOCOA_CURSOR_POINTING_HAND);
+    CHECK(wh_input_set_cursor_areas(input, NULL, 0) == WH_OK);
+    CHECK(libcocoa_input_view_cursor_at(view, 10, 10) == LIBCOCOA_CURSOR_TEXT);
 
     wh_input_destroy(input);
     CHECK(wh_window_destroy(window) == WH_OK);

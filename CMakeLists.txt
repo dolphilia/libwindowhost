@@ -43,6 +43,11 @@ else()
     target_sources(windowhost PRIVATE src/macos/macos.c)
     target_link_libraries(windowhost PRIVATE libcocoa::libcocoa)
 
+    add_library(windowhost_input STATIC src/macos/input.c)
+    add_library(windowhost::input ALIAS windowhost_input)
+    set_target_properties(windowhost_input PROPERTIES EXPORT_NAME input)
+    target_link_libraries(windowhost_input PUBLIC windowhost PRIVATE libcocoa::libcocoa)
+
     add_executable(window_host_demo MACOSX_BUNDLE examples/two-windows/main.c)
     target_link_libraries(window_host_demo PRIVATE windowhost::windowhost libcocoa::libcocoa)
     set_target_properties(window_host_demo PROPERTIES
@@ -60,6 +65,12 @@ install(TARGETS windowhost EXPORT windowhostTargets
     ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
 install(FILES include/windowhost/windowhost.h "${windowhost_native_header}"
     DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/windowhost")
+if(TARGET windowhost_input)
+    install(TARGETS windowhost_input EXPORT windowhostTargets
+        ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+    install(FILES include/windowhost/input.h include/windowhost/macos_input.h
+        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/windowhost")
+endif()
 install(EXPORT windowhostTargets NAMESPACE windowhost::
     DESTINATION "${windowhost_package_dir}")
 install(FILES
@@ -76,6 +87,10 @@ elseif(BUILD_TESTING)
     add_executable(window_host_macos_smoke tests/macos_smoke.c)
     target_link_libraries(window_host_macos_smoke PRIVATE windowhost::windowhost libcocoa::libcocoa)
     add_test(NAME window_host_macos_smoke COMMAND window_host_macos_smoke)
+
+    add_executable(window_host_macos_input tests/macos_input.c)
+    target_link_libraries(window_host_macos_input PRIVATE windowhost::input libcocoa::libcocoa)
+    add_test(NAME window_host_macos_input COMMAND window_host_macos_input)
 
     add_test(NAME window_host_installed_package
         COMMAND "${CMAKE_COMMAND}"

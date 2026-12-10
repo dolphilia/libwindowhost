@@ -1,0 +1,81 @@
+#ifndef WINDOWHOST_INPUT_H
+#define WINDOWHOST_INPUT_H
+
+#include <windowhost/windowhost.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* Keyboard, pointer, wheel and focus input for hosts that draw their own
+ * content. Text and composition arrive through an IME bridge. Link
+ * windowhost::input. The current backend is macOS. */
+
+enum {
+    WH_MOD_SHIFT = 1u << 0,
+    WH_MOD_CONTROL = 1u << 1,
+    WH_MOD_ALT = 1u << 2,
+    WH_MOD_SUPER = 1u << 3     /* Command on macOS. */
+};
+
+/* Editing intents resolved by the platform's key bindings. Movement commands
+ * set `extend` instead of having separate selecting variants. */
+typedef enum {
+    WH_COMMAND_NONE,
+    WH_COMMAND_MOVE_LEFT, WH_COMMAND_MOVE_RIGHT, WH_COMMAND_MOVE_UP, WH_COMMAND_MOVE_DOWN,
+    WH_COMMAND_MOVE_WORD_LEFT, WH_COMMAND_MOVE_WORD_RIGHT,
+    WH_COMMAND_MOVE_LINE_START, WH_COMMAND_MOVE_LINE_END,
+    WH_COMMAND_MOVE_DOCUMENT_START, WH_COMMAND_MOVE_DOCUMENT_END,
+    WH_COMMAND_PAGE_UP, WH_COMMAND_PAGE_DOWN,
+    WH_COMMAND_SELECT_ALL, WH_COMMAND_CANCEL,
+    WH_COMMAND_NEWLINE, WH_COMMAND_TAB, WH_COMMAND_BACKTAB,
+    WH_COMMAND_DELETE_BACKWARD, WH_COMMAND_DELETE_FORWARD,
+    WH_COMMAND_DELETE_WORD_BACKWARD, WH_COMMAND_DELETE_WORD_FORWARD,
+    WH_COMMAND_DELETE_TO_LINE_START, WH_COMMAND_DELETE_TO_LINE_END,
+    WH_COMMAND_CUT, WH_COMMAND_COPY, WH_COMMAND_PASTE, WH_COMMAND_UNDO, WH_COMMAND_REDO
+} wh_command;
+
+typedef struct {
+    uint16_t native_code;     /* Platform virtual key code. */
+    unsigned modifiers;
+    const char *characters;   /* UTF-8, ignoring modifiers. Borrowed. */
+    bool repeat;
+} wh_key;
+
+typedef enum { WH_POINTER_DOWN, WH_POINTER_DRAG, WH_POINTER_UP } wh_pointer_kind;
+
+typedef struct {
+    wh_pointer_kind kind;
+    double x, y;              /* Logical content units from the top left. */
+    unsigned modifiers;
+    int click_count;
+} wh_pointer;
+
+typedef struct {
+    double x, y;
+    double delta_x, delta_y;  /* Positive values move toward the document start. */
+    bool precise;             /* Logical units when true, otherwise lines. */
+    unsigned modifiers;
+} wh_scroll;
+
+/* Every callback is optional and runs on the UI thread. */
+typedef struct {
+    bool (*key)(void *userdata, const wh_key *key);
+    bool (*command)(void *userdata, wh_command command, bool extend);
+    void (*pointer)(void *userdata, const wh_pointer *pointer);
+    void (*scroll)(void *userdata, const wh_scroll *scroll);
+    void (*focus)(void *userdata, bool focused);
+} wh_input_callbacks;
+
+typedef struct wh_input wh_input;
+
+/* One input per window. Destroy it before closing or destroying the window.
+ * The callback table is copied. */
+wh_result wh_input_create(wh_window *window, const wh_input_callbacks *callbacks, void *userdata, wh_input **out);
+wh_result wh_input_take_focus(wh_input *input);
+void wh_input_destroy(wh_input *input);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

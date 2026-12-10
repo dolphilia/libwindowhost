@@ -60,6 +60,14 @@ done
 - **既存の AppKit 親窓**。`wh_macos_palette_create` は、ホストが所有する `NSWindow` にボーダーレスのパレットを追加します。`wh_window_options.owner` には `NULL` を渡し、親窓は引数で指定します。親窓のデリゲートはホストが管理します。最小化ではパレットを一時的に隠し、復元すると直前の表示要求を反映します。親窓を閉じると子が閉じ、`WH_CLOSED` の後に `wh_window_destroy` でハンドルを回収します。ホストは親窓を解放する前に AppKit の閉鎖処理を行います。`wh_macos_set_content_origin` の座標は、主画面の左下を原点とする AppKit の画面ポイントです。閉鎖通知やキー状態の通知中に別の変更を行う場合は、イベントループへ戻してから実行します。
 - **ホストが組み立てた子窓**。`wh_macos_attach_child` は、ホストが生成した非表示の子窓を親窓に関連づけます。先に子窓の `releasedWhenClosed` を `NO` にします。ホストは既存のビューとデリゲートを保持し、ライブラリは表示・前面化・親の閉鎖を扱います。AppKit側で子を閉じた場合も `WH_CLOSED` が届き、Cハンドルは呼び出し元が破棄します。
 
+## 自前描画ホストの入力（macOS）
+
+エディタのように内容を自分で描くアプリは、`windowhost::input` をリンクして [input.h](include/windowhost/input.h) を使います。`wh_input_create` は内容領域の最前面に透明な入力ビューを置き、キー、編集コマンド（`wh_command` と選択拡張の有無）、ポインター、ホイール、フォーカスを C のコールバックで通知します。1窓につき1つ作り、窓を閉じる前に `wh_input_destroy` します。
+
+文字入力と変換中の文字列は IME 側が扱います。[macos_input.h](include/windowhost/macos_input.h) の `wh_macos_input_view` に IME ブリッジを束縛し、得たテキスト入力クライアントを `wh_macos_input_set_text_client` に渡すと、キーとマウスのイベントを先にクライアントへ送ります。このライブラリは特定の IME ライブラリに依存しません。
+
+CTest の `window_host_macos_input` は、AppKit のセレクターから `wh_command` への対応を確認します。実キー入力と日本語変換はこの試験の範囲外です。現在 `find_package(windowhost)` の導入先利用試験は、`input` コンポーネントを対象にしていません。
+
 ## 二窓デモ
 
 ```sh

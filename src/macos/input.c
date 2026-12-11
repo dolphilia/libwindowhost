@@ -93,7 +93,8 @@ static void on_pointer(void *context, const libcocoa_input_pointer *native)
     const wh_pointer_kind kind = native->kind == LIBCOCOA_INPUT_POINTER_DOWN ? WH_POINTER_DOWN :
         native->kind == LIBCOCOA_INPUT_POINTER_DRAG ? WH_POINTER_DRAG : WH_POINTER_UP;
     const wh_pointer pointer = {kind, native->x, native->y, modifiers_from_native(native->modifiers),
-                                native->click_count};
+                                native->click_count,
+        native->button == LIBCOCOA_INPUT_BUTTON_MIDDLE ? WH_BUTTON_MIDDLE : WH_BUTTON_PRIMARY};
     if (input->callbacks.pointer) input->callbacks.pointer(input->userdata, &pointer);
 }
 

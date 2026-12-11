@@ -44,11 +44,15 @@ typedef struct {
 
 typedef enum { WH_POINTER_DOWN, WH_POINTER_DRAG, WH_POINTER_UP } wh_pointer_kind;
 
+/* The button held for this press, drag or release. */
+typedef enum { WH_BUTTON_PRIMARY, WH_BUTTON_MIDDLE } wh_pointer_button;
+
 typedef struct {
     wh_pointer_kind kind;
     double x, y;              /* Logical content units from the top left. */
     unsigned modifiers;
     int click_count;
+    wh_pointer_button button;
 } wh_pointer;
 
 typedef struct {

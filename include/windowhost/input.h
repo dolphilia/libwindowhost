@@ -45,7 +45,8 @@ typedef struct {
 typedef enum { WH_POINTER_DOWN, WH_POINTER_DRAG, WH_POINTER_UP } wh_pointer_kind;
 
 /* The button held for this press, drag or release. */
-typedef enum { WH_BUTTON_PRIMARY, WH_BUTTON_MIDDLE } wh_pointer_button;
+/* The secondary button is the right one, or a control-click. */
+typedef enum { WH_BUTTON_PRIMARY, WH_BUTTON_MIDDLE, WH_BUTTON_SECONDARY } wh_pointer_button;
 
 typedef struct {
     wh_pointer_kind kind;

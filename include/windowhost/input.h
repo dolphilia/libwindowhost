@@ -83,6 +83,10 @@ wh_result wh_input_take_focus(wh_input *input);
  * then at the interval, and wh_key reports them as repeats. Two zeros, the
  * initial state, leave repetition to the platform. */
 wh_result wh_input_set_key_repeat(wh_input *input, double delay, double interval);
+/* With true the key callback sees every key before the text input does, so a
+ * key it consumes never becomes text. Off in the initial state, where the text
+ * input takes the keys it understands first. */
+wh_result wh_input_set_key_priority(wh_input *input, bool first);
 
 typedef enum {
     WH_CURSOR_ARROW,

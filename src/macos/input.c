@@ -140,6 +140,12 @@ wh_result wh_input_take_focus(wh_input *input)
     return libcocoa_input_view_take_focus(input->view) ? WH_OK : WH_PLATFORM_ERROR;
 }
 
+wh_result wh_input_set_key_priority(wh_input *input, bool first)
+{
+    if (!input) return WH_INVALID_ARGUMENT;
+    return libcocoa_input_view_set_key_priority(input->view, first) ? WH_OK : WH_PLATFORM_ERROR;
+}
+
 wh_result wh_input_set_key_repeat(wh_input *input, double delay, double interval)
 {
     if (!input) return WH_INVALID_ARGUMENT;

@@ -60,6 +60,12 @@ done
 - **既存の AppKit 親窓**。`wh_macos_palette_create` は、ホストが所有する `NSWindow` にボーダーレスのパレットを追加します。`wh_window_options.owner` には `NULL` を渡し、親窓は引数で指定します。親窓のデリゲートはホストが管理します。最小化ではパレットを一時的に隠し、復元すると直前の表示要求を反映します。親窓を閉じると子が閉じ、`WH_CLOSED` の後に `wh_window_destroy` でハンドルを回収します。ホストは親窓を解放する前に AppKit の閉鎖処理を行います。`wh_macos_set_content_origin` の座標は、主画面の左下を原点とする AppKit の画面ポイントです。閉鎖通知やキー状態の通知中に別の変更を行う場合は、イベントループへ戻してから実行します。
 - **ホストが組み立てた子窓**。`wh_macos_attach_child` は、ホストが生成した非表示の子窓を親窓に関連づけます。先に子窓の `releasedWhenClosed` を `NO` にします。ホストは既存のビューとデリゲートを保持し、ライブラリは表示・前面化・親の閉鎖を扱います。AppKit側で子を閉じた場合も `WH_CLOSED` が届き、Cハンドルは呼び出し元が破棄します。
 
+## 自前描画ホストの入力（Windows）
+
+`windowhost::input` をリンクし、GUI スレッドで `wh_input_create` に窓を渡します。借用 HWND に入力用サブクラスを1つだけ取り付けます。閉鎖前に `wh_input_destroy` で外します。ポインターは DPI から論理座標に変換し、ドラッグ中は捕捉します。ホイールの単位は行です。
+
+編集コマンドがキーより先に通知されます。ゲームでキーを優先するときは `wh_input_set_key_priority` を真にし、`wh_input_set_key_release` で解放も登録します。反復は OS の設定に従います。キーの文字は補助情報で、本文の確定と変換は IME が担当します。`window_host_win32_input` が優先順、反復、解放、ドラッグ、ホイール、登録解除を試験します。
+
 ## 自前描画ホストの入力（macOS）
 
 エディタのように内容を自分で描くアプリは、`windowhost::input` をリンクして [input.h](include/windowhost/input.h) を使います。`wh_input_create` は内容領域の最前面に透明な入力ビューを置き、キー、編集コマンド（`wh_command` と選択拡張の有無）、ポインター、ホイール、フォーカスを C のコールバックで通知します。1窓につき1つ作り、窓を閉じる前に `wh_input_destroy` します。

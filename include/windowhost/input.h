@@ -10,7 +10,7 @@ extern "C" {
 
 /* Keyboard, pointer, wheel and focus input for hosts that draw their own
  * content. Text and composition arrive through an IME bridge. Link
- * windowhost::input. The current backend is macOS. */
+ * windowhost::input. */
 
 enum {
     WH_MOD_SHIFT = 1u << 0,
@@ -83,6 +83,7 @@ wh_result wh_input_take_focus(wh_input *input);
  * instead of the platform: new presses go to the text input after the delay and
  * then at the interval, and wh_key reports them as repeats. Two zeros, the
  * initial state, leave repetition to the platform. */
+/* Windows は OS の反復を使う。独自の正の間隔指定には WH_INVALID_ARGUMENT を返す。 */
 wh_result wh_input_set_key_repeat(wh_input *input, double delay, double interval);
 /* With true the key callback sees every key before the text input does, so a
  * key it consumes never becomes text. Off in the initial state, where the text

@@ -35,6 +35,9 @@ if(WIN32)
     set(windowhost_native_header include/windowhost/win32.h)
     target_compile_definitions(windowhost PRIVATE _WIN32_WINNT=0x0A00)
     target_link_libraries(windowhost PRIVATE user32)
+    add_library(windowhost_input STATIC src/win32/input.c)
+    target_compile_definitions(windowhost_input PRIVATE _WIN32_WINNT=0x0A00)
+    target_link_libraries(windowhost_input PUBLIC windowhost PRIVATE comctl32 user32)
 else()
     if(NOT TARGET libcocoa::libcocoa)
         find_package(libcocoa CONFIG REQUIRED)
@@ -44,8 +47,6 @@ else()
     target_link_libraries(windowhost PRIVATE libcocoa::libcocoa)
 
     add_library(windowhost_input STATIC src/macos/input.c)
-    add_library(windowhost::input ALIAS windowhost_input)
-    set_target_properties(windowhost_input PROPERTIES EXPORT_NAME input)
     target_link_libraries(windowhost_input PUBLIC windowhost PRIVATE libcocoa::libcocoa)
 
     add_executable(window_host_demo MACOSX_BUNDLE examples/two-windows/main.c)
@@ -54,6 +55,9 @@ else()
         OUTPUT_NAME "Window Host Demo"
         MACOSX_BUNDLE_GUI_IDENTIFIER "org.libwindowhost.demo")
 endif()
+
+add_library(windowhost::input ALIAS windowhost_input)
+set_target_properties(windowhost_input PROPERTIES EXPORT_NAME input)
 
 set(windowhost_package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/windowhost")
 configure_package_config_file(cmake/windowhostConfig.cmake.in
@@ -68,8 +72,10 @@ install(FILES include/windowhost/windowhost.h "${windowhost_native_header}"
 if(TARGET windowhost_input)
     install(TARGETS windowhost_input EXPORT windowhostTargets
         ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
-    install(FILES include/windowhost/input.h include/windowhost/macos_input.h
-        DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/windowhost")
+    install(FILES include/windowhost/input.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/windowhost")
+    if(APPLE)
+        install(FILES include/windowhost/macos_input.h DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}/windowhost")
+    endif()
 endif()
 install(EXPORT windowhostTargets NAMESPACE windowhost::
     DESTINATION "${windowhost_package_dir}")
@@ -79,6 +85,10 @@ install(FILES
     DESTINATION "${windowhost_package_dir}")
 
 if(BUILD_TESTING AND WIN32)
+    add_executable(window_host_win32_input tests/win32_input.c)
+    target_compile_definitions(window_host_win32_input PRIVATE _WIN32_WINNT=0x0A00)
+    target_link_libraries(window_host_win32_input PRIVATE windowhost::input)
+    add_test(NAME window_host_win32_input COMMAND window_host_win32_input)
     add_executable(window_host_win32_smoke tests/win32_smoke.c)
     target_compile_definitions(window_host_win32_smoke PRIVATE _WIN32_WINNT=0x0A00)
     target_link_libraries(window_host_win32_smoke PRIVATE windowhost::windowhost)

@@ -277,17 +277,19 @@ wh_result wh_wayland_wake(void)
     return result == sizeof(one) || (result < 0 && errno == EAGAIN) ? WH_OK : WH_PLATFORM_ERROR;
 }
 
-static wh_result wait_once(int ms)
+static wh_result wait_once(int ms, struct pollfd *fds, wh_wayland_watch *extra, size_t count)
 {
     struct wl_display *d = host.display;
     if (wl_display_prepare_read(d) != 0)
         return wl_display_dispatch_pending(d) < 0 ? WH_PLATFORM_ERROR : WH_OK;
-    struct pollfd fds[] = {{wl_display_get_fd(d),POLLIN,0},{host.wake,POLLIN,0}};
+    fds[0] = (struct pollfd){wl_display_get_fd(d),POLLIN,0};
+    fds[1] = (struct pollfd){host.wake,POLLIN,0};
+    for (size_t i=0;i<count;i++) fds[i+2] = (struct pollfd){extra[i].fd,POLLIN,0};
     if (wl_display_flush(d) < 0) {
         if (errno != EAGAIN) { wl_display_cancel_read(d); return WH_PLATFORM_ERROR; }
         fds[0].events |= POLLOUT;
     }
-    int n = poll(fds,2,ms);
+    int n = poll(fds,count+2,ms);
     if (n < 0) {
         int error = errno;
         wl_display_cancel_read(d);
@@ -297,6 +299,10 @@ static wh_result wait_once(int ms)
         if (wl_display_read_events(d) < 0) return WH_PLATFORM_ERROR;
     } else wl_display_cancel_read(d);
     if ((fds[0].revents | fds[1].revents) & (POLLERR | POLLHUP | POLLNVAL)) return WH_PLATFORM_ERROR;
+    for (size_t i=0;i<count;i++) {
+        if (fds[i+2].revents & (POLLERR | POLLHUP | POLLNVAL)) return WH_PLATFORM_ERROR;
+        extra[i].readable = (fds[i+2].revents & POLLIN) != 0;
+    }
     if (fds[1].revents & POLLIN) {
         uint64_t value;
         ssize_t result;
@@ -307,13 +313,26 @@ static wh_result wait_once(int ms)
 }
 wh_result wh_wayland_dispatch(int ms)
 {
-    if (ms < -1) return WH_INVALID_ARGUMENT;
+    return wh_wayland_dispatch_watching(ms,NULL,0);
+}
+wh_result wh_wayland_dispatch_watching(int ms, wh_wayland_watch *extra, size_t count)
+{
+    if (ms < -1 || (count && !extra) || count > SIZE_MAX/sizeof(struct pollfd)-2)
+        return WH_INVALID_ARGUMENT;
     if (!host.display) return WH_INVALID_STATE;
     if (!wh_platform_is_ui_thread()) return WH_WRONG_THREAD;
     if (host.dispatching) return WH_BUSY;
+    for (size_t i=0;i<count;i++) {
+        if (extra[i].fd < 0) return WH_INVALID_ARGUMENT;
+        extra[i].readable = false;
+    }
+    struct pollfd local[10];
+    struct pollfd *fds = count <= 8 ? local : malloc((count+2)*sizeof(*fds));
+    if (!fds) return WH_OUT_OF_MEMORY;
     host.dispatching = true;
-    wh_result result = wait_once(ms);
+    wh_result result = wait_once(ms,fds,extra,count);
     host.dispatching = false;
+    if (fds != local) free(fds);
     return result;
 }
 

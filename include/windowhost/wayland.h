@@ -1,6 +1,7 @@
 #ifndef WINDOWHOST_WAYLAND_H
 #define WINDOWHOST_WAYLAND_H
 #include "windowhost.h"
+#include <stddef.h>
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -30,6 +31,10 @@ wh_result wh_wayland_shutdown(void);
 /* ミリ秒。0 はポーリング、-1 は無期限。wake だけは別スレッドからも呼べる。
    呼び出し側は終了前に起床を送るスレッドを停止する。 */
 wh_result wh_wayland_dispatch(int timeout_ms);
+/* dispatch と同時に追加の fd を読み取り待ちする。呼び出し中だけ借用し、
+   読み取りも close もしない。成功後、readable が真のものを呼び出し側で処理する。 */
+typedef struct { int fd; bool readable; } wh_wayland_watch;
+wh_result wh_wayland_dispatch_watching(int timeout_ms, wh_wayland_watch *extra, size_t count);
 wh_result wh_wayland_wake(void);
 /* 借用。窓は表示要求後に最初の configure を受けてから描画できる。 */
 struct wl_display *wh_wayland_display(void);

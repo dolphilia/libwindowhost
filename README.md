@@ -66,7 +66,7 @@ done
 
 1. UI スレッドから `wh_wayland_initialize` を呼び、コンテキストと窓を作ります。`wh_window_set_shown` で表示を要求し、`wh_wayland_configured` が真になるまでホストが `wh_wayland_dispatch` を呼びます。
 2. `wh_wayland_surface` と `wh_wayland_shm` を借りて描きます。出力先の倍率が変わったら共通のメトリクスで描き直します。フォーカスはコンポジターの通知で確定します。明示的なアクティブ化要求と小数倍率は未対応です。
-3. 待機はミリ秒単位で、0 はポーリング、-1 は無期限です。別スレッドから `wh_wayland_wake` を使えます。終了前に起床元を停止し、描画先を切り離してから窓とコンテキストを破棄し、`wh_wayland_shutdown` を呼びます。
+3. 待機はミリ秒単位で、0 はポーリング、-1 は無期限です。別スレッドから `wh_wayland_wake` を使えます。外部の通知も待つ場合は `wh_wayland_dispatch_watching` に有効なファイル記述子を渡し、復帰後に `readable` を確認して呼び出し側で読み取ります。通知処理中も含め、復帰するまで記述子を閉じないでください。終了前に起床元を停止し、描画先を切り離してから窓とコンテキストを破棄し、`wh_wayland_shutdown` を呼びます。
 
 共通入力は `windowhost::input` をリンクし、窓ごとに `wh_input_create` で登録し、窓を閉じる前に `wh_input_destroy` します。全窓で最初の `wl_seat`（第3版以降）を共有し、押下・解放、修飾キー、編集コマンド、ドラッグ、スクロールを通知します。`wh_input_take_focus` はキーボードのフォーカスが届くまで `WH_INVALID_STATE` を返します。独自のキー反復と領域別カーソルは未対応です。文字入力の確定は IME 側で扱います。単体試験には XKB の配列データも必要です。
 

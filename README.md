@@ -70,6 +70,8 @@ done
 
 共通入力は `windowhost::input` をリンクし、窓ごとに `wh_input_create` で登録し、窓を閉じる前に `wh_input_destroy` します。全窓で最初の `wl_seat`（第3版以降）を共有し、押下・解放、修飾キー、編集コマンド、ドラッグ、スクロールを通知します。`wh_input_take_focus` はキーボードのフォーカスが届くまで `WH_INVALID_STATE` を返します。独自のキー反復と領域別カーソルは未対応です。文字入力の確定は IME 側で扱います。単体試験には XKB の配列データも必要です。
 
+`wh_wayland_text_input` は同じ座席とレジストリ、`zwp_text_input_manager_v3` の名前と版、対象の描画面を返します。いずれも借用です。キーボードの座席や入力サービスがない場合は `WH_INVALID_STATE` を返します。座席・サービスの消失と入力破棄の前に通知するため、通知中に IME の接続を解放してください。サービスの復帰後は改めて取得します。
+
 ## 自前描画ホストの入力（Windows）
 
 `windowhost::input` をリンクし、GUI スレッドで `wh_input_create` に窓を渡します。借用 HWND に入力用サブクラスを1つだけ取り付けます。閉鎖前に `wh_input_destroy` で外します。ポインターは DPI から論理座標に変換し、ドラッグ中は捕捉します。ホイールの単位は行です。

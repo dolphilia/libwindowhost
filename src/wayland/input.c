@@ -15,6 +15,7 @@ struct wh_input {
     struct wl_surface *surface;
     wh_input_callbacks callbacks;
     wh_key_release release;
+    void (*invalidate)(void *);
     void *data;
     bool first;
     struct wh_input *next;
@@ -23,6 +24,7 @@ struct wh_input {
 static struct {
     struct wl_registry *registry;
     uint32_t name;
+    uint32_t manager, version;
     struct wl_seat *seat;
     struct wl_keyboard *keyboard;
     struct wl_pointer *pointer;
@@ -263,9 +265,32 @@ static void seat_name(void *data, struct wl_seat *seat, const char *name)
 { (void)data; (void)seat; (void)name; }
 
 static const struct wl_seat_listener seat_events = {.capabilities=capabilities,.name=seat_name};
+static void invalidate_text(wh_input *i)
+{
+    void (*notify)(void *) = i->invalidate;
+    i->invalidate = NULL;
+    if (notify) notify(i->data);
+}
+
+wh_result wh_wayland_text_input(wh_input *i, void (*invalidate)(void *), wh_wayland_text *out)
+{
+    if (!i || !invalidate || !out) return WH_INVALID_ARGUMENT;
+    if (!wh_platform_is_ui_thread()) return WH_WRONG_THREAD;
+    if (!input.seat || !input.version) return WH_INVALID_STATE;
+    if (i->invalidate && i->invalidate != invalidate) return WH_BUSY;
+    i->invalidate = invalidate;
+    *out = (wh_wayland_text){input.registry,input.manager,input.version,input.seat,i->surface};
+    return WH_OK;
+}
+
 static void found(void *data, struct wl_registry *r, uint32_t name, const char *type, uint32_t version)
 {
     (void)data;
+    if (!strcmp(type,"zwp_text_input_manager_v3") && !input.version) {
+        input.manager = name;
+        input.version = version;
+        return;
+    }
     if (strcmp(type,"wl_seat") || input.seat || version < 3) return;
     input.seat = wl_registry_bind(r,name,&wl_seat_interface,3);
     input.name = name;
@@ -274,9 +299,15 @@ static void found(void *data, struct wl_registry *r, uint32_t name, const char *
 static void removed(void *data, struct wl_registry *r, uint32_t name)
 {
     (void)data; (void)r;
+    if (input.version && input.manager == name) {
+        input.version = 0;
+        for (wh_input *i=input.windows; i; i=i->next) invalidate_text(i);
+        return;
+    }
     if (!input.seat || input.name != name) return;
     struct wl_seat *seat = input.seat;
     input.seat = NULL;
+    for (wh_input *i=input.windows; i; i=i->next) invalidate_text(i);
     capabilities(NULL,seat,0);
     wl_seat_destroy(seat);
 }
@@ -316,9 +347,11 @@ void wh_input_destroy(wh_input *i)
     ++input.revision;
     if (input.focus==i) input.focus = NULL;
     if (input.hover==i) pointer_leave(NULL,NULL,0,NULL);
+    invalidate_text(i);
     free(i);
     if (!input.windows) {
         removed(NULL,NULL,input.name);
+        input.version = 0;
         wl_registry_destroy(input.registry);
         input.registry = NULL;
     }

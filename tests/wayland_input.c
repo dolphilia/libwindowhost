@@ -3,6 +3,13 @@
 #include <stdio.h>
 #define CHECK(x) do { if (!(x)) { fprintf(stderr,"%d: %s\n",__LINE__,#x); exit(1); } } while (0)
 static int presses, releases, commands, moves, wheels, changes;
+static int invalidations;
+static void invalidate(void *data)
+{
+    CHECK(data == &changes);
+    ++invalidations;
+}
+static void unexpected(void *data) { (void)data; CHECK(false); }
 static bool pressed(void *data, const wh_key *e)
 {
     (void)data;
@@ -93,7 +100,24 @@ int main(void)
     keyboard_events.leave(NULL,NULL,1,surface);
     keyboard_events.key(NULL,NULL,0,0,KEY_C,WL_KEYBOARD_KEY_STATE_PRESSED);
     CHECK(changes==4 && presses==2);
+    wh_wayland_text text_input;
+    CHECK(wh_wayland_text_input(i,NULL,&text_input)==WH_INVALID_ARGUMENT);
+    CHECK(wh_wayland_text_input(i,invalidate,&text_input)==WH_INVALID_STATE);
+    input.registry=(void *)&releases;
+    input.seat=(void *)&commands;
+    found(NULL,input.registry,42,"zwp_text_input_manager_v3",1);
+    CHECK(wh_wayland_text_input(i,invalidate,&text_input)==WH_OK);
+    CHECK(text_input.name==42 && text_input.version==1 && text_input.surface==surface &&
+          text_input.registry==input.registry && text_input.seat==input.seat);
+    CHECK(wh_wayland_text_input(i,unexpected,&text_input)==WH_BUSY);
+    removed(NULL,input.registry,41);
+    CHECK(invalidations==0);
+    removed(NULL,input.registry,42);
+    CHECK(invalidations==1 && wh_wayland_text_input(i,invalidate,&text_input)==WH_INVALID_STATE);
+    found(NULL,input.registry,43,"zwp_text_input_manager_v3",1);
+    CHECK(wh_wayland_text_input(i,invalidate,&text_input)==WH_OK && text_input.name==43);
     wh_input_destroy(i);
+    CHECK(invalidations==2);
     CHECK(!input.focus && !input.hover && input.windows==&other);
     xkb_state_unref(input.keys);
     xkb_keymap_unref(map);

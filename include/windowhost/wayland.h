@@ -7,6 +7,22 @@ extern "C" {
 struct wl_display;
 struct wl_shm;
 struct wl_surface;
+struct wl_seat;
+struct wl_registry;
+struct wh_input;
+
+/* windowhost::input の UI スレッド専用。座席と text-input-v3 の公開情報を借りる。
+   入力を破棄するか、座席またはサービスが消える直前に、wh_input_create の
+   data で invalidate を呼ぶ。そこで借用を終了し、窓の変更や再入はしない。
+   再取得は同じ通知関数に限る。未提供時は WH_INVALID_STATE。 */
+typedef struct {
+    struct wl_registry *registry;
+    uint32_t name, version;
+    struct wl_seat *seat;
+    struct wl_surface *surface;
+} wh_wayland_text;
+wh_result wh_wayland_text_input(struct wh_input *input, void (*invalidate)(void *),
+                                wh_wayland_text *out);
 
 /* 初期化から終了まで同じ UI スレッドを使用。終了前に窓とコンテキストを破棄する。 */
 wh_result wh_wayland_initialize(void);

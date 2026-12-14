@@ -12,6 +12,9 @@ typedef struct {
     wh_window *model;
     HWND window;
     bool destroying;
+    bool fullscreen;
+    WINDOWPLACEMENT placement;
+    LONG_PTR style;
 } win_window;
 
 static const wchar_t window_class[] = L"WindowHostNativeWindow";
@@ -177,4 +180,126 @@ void *wh_win32_window(const wh_window *window)
 {
     const win_window *win = wh_live_native(window);
     return win ? win->window : NULL;
+}
+
+bool wh_win32_ui_thread(void)
+{
+    return wh_platform_is_ui_thread() && registered;
+}
+
+bool wh_win32_fullscreen(const wh_window *window)
+{
+    const win_window *win = wh_live_native(window);
+    return win && win->fullscreen;
+}
+
+static bool set_style(HWND hwnd, LONG_PTR style)
+{
+    SetLastError(0);
+    return SetWindowLongPtrW(hwnd, GWL_STYLE, style) || !GetLastError();
+}
+
+static bool restore_window(win_window *win)
+{
+    return set_style(win->window, win->style) &&
+           SetWindowPlacement(win->window, &win->placement) &&
+           SetWindowPos(win->window, NULL, 0, 0, 0, 0,
+               SWP_NOACTIVATE | SWP_NOZORDER | SWP_NOSIZE | SWP_NOMOVE | SWP_FRAMECHANGED);
+}
+
+wh_result wh_win32_set_fullscreen(wh_window *window, bool enabled)
+{
+    void *native;
+    wh_result result = wh_native_for_mutation(window, &native);
+    if (result != WH_OK) return result;
+    win_window *win = native;
+    HWND hwnd = win->window;
+    if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return WH_INVALID_STATE;
+    if (enabled == win->fullscreen) return WH_OK;
+    if (enabled) {
+        MONITORINFO info = {0};
+        info.cbSize = sizeof(info);
+        win->placement.length = sizeof(win->placement);
+        win->style = GetWindowLongPtrW(hwnd, GWL_STYLE);
+        if (!win->style || !GetWindowPlacement(hwnd, &win->placement) ||
+            !GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &info))
+            return WH_PLATFORM_ERROR;
+        const RECT r = info.rcMonitor;
+        if (IsZoomed(hwnd)) ShowWindow(hwnd, SW_RESTORE);
+        const LONG_PTR borderless = (GetWindowLongPtrW(hwnd, GWL_STYLE) &
+                                     ~(LONG_PTR)WS_OVERLAPPEDWINDOW) | WS_POPUP;
+        if (!set_style(hwnd, borderless) ||
+            !SetWindowPos(hwnd, NULL, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                          SWP_NOACTIVATE | SWP_NOZORDER | SWP_FRAMECHANGED)) {
+            restore_window(win);
+            return WH_PLATFORM_ERROR;
+        }
+    } else if (!restore_window(win)) {
+        return WH_PLATFORM_ERROR;
+    }
+    win->fullscreen = enabled;
+    return WH_OK;
+}
+
+struct wh_win32_loop {
+    HANDLE event;
+    bool dispatching;
+};
+
+wh_result wh_win32_loop_open(wh_win32_loop **out)
+{
+    if (!out) return WH_INVALID_ARGUMENT;
+    *out = NULL;
+    if (!wh_win32_ui_thread()) return WH_WRONG_THREAD;
+    wh_win32_loop *loop = calloc(1, sizeof(*loop));
+    if (!loop) return WH_OUT_OF_MEMORY;
+    loop->event = CreateEventW(NULL, FALSE, FALSE, NULL);
+    if (!loop->event) {
+        free(loop);
+        return WH_PLATFORM_ERROR;
+    }
+    *out = loop;
+    return WH_OK;
+}
+
+wh_result wh_win32_loop_wake(wh_win32_loop *loop)
+{
+    if (!loop) return WH_INVALID_ARGUMENT;
+    return SetEvent(loop->event) ? WH_OK : WH_PLATFORM_ERROR;
+}
+
+wh_result wh_win32_loop_close(wh_win32_loop *loop)
+{
+    if (!loop) return WH_INVALID_ARGUMENT;
+    if (!wh_win32_ui_thread()) return WH_WRONG_THREAD;
+    if (loop->dispatching) return WH_BUSY;
+    CloseHandle(loop->event);
+    free(loop);
+    return WH_OK;
+}
+
+wh_result wh_win32_loop_dispatch(wh_win32_loop *loop, int timeout_ms)
+{
+    if (!loop) return WH_INVALID_ARGUMENT;
+    if (!wh_win32_ui_thread()) return WH_WRONG_THREAD;
+    if (loop->dispatching) return WH_BUSY;
+    loop->dispatching = true;
+    DWORD status = MsgWaitForMultipleObjectsEx(1, &loop->event,
+        timeout_ms < 0 ? INFINITE : (DWORD)timeout_ms, QS_ALLINPUT, MWMO_INPUTAVAILABLE);
+    wh_result result = status == WAIT_FAILED ? WH_PLATFORM_ERROR : WH_OK;
+    /* 入力が絶えない場合にも固定更新と他スレッドの通知を処理する。 */
+    if (status == WAIT_OBJECT_0 + 1) {
+        MSG msg;
+        for (int i = 0; i < 64 && PeekMessageW(&msg, NULL, 0, 0, PM_REMOVE); ++i) {
+            if (msg.message == WM_QUIT) {
+                PostQuitMessage((int)msg.wParam);
+                result = WH_INVALID_STATE;
+                break;
+            }
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
+        }
+    }
+    loop->dispatching = false;
+    return result;
 }

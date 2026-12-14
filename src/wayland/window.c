@@ -28,6 +28,8 @@ typedef struct way_window {
     wh_metrics metrics;
     int32_t pending_width, pending_height;
     bool shown, ready, focused;
+    bool fullscreen, pending_fullscreen;
+    double restore_width, restore_height;
     struct way_window *next;
     struct entered *outputs;
 } way_window;
@@ -96,8 +98,17 @@ static void configure(void *data, struct xdg_surface *role, uint32_t serial)
     xdg_surface_ack_configure(role,serial);
     if (!w->shown) return;
     w->ready = true;
-    resize(w,w->pending_width > 0 ? w->pending_width : w->metrics.width,
-             w->pending_height > 0 ? w->pending_height : w->metrics.height);
+    if (!w->fullscreen && w->pending_fullscreen) {
+        w->restore_width = w->metrics.width;
+        w->restore_height = w->metrics.height;
+    }
+    /* 解除時にコンポジターが寸法を指定しない場合は元の窓の寸法を使う。 */
+    bool restore = w->fullscreen && !w->pending_fullscreen;
+    w->fullscreen = w->pending_fullscreen;
+    double width = restore ? w->restore_width : w->metrics.width;
+    double height = restore ? w->restore_height : w->metrics.height;
+    resize(w,w->pending_width > 0 ? w->pending_width : width,
+             w->pending_height > 0 ? w->pending_height : height);
     w->pending_width = w->pending_height = 0;
     wh_native_focus_changed(w->model,w->focused);
 }
@@ -110,8 +121,12 @@ static void size_changed(void *data, struct xdg_toplevel *top, int32_t width, in
     w->pending_width = width;
     w->pending_height = height;
     w->focused = false;
+    w->pending_fullscreen = false;
     uint32_t *state;
-    wl_array_for_each(state,states) if (*state == XDG_TOPLEVEL_STATE_ACTIVATED) w->focused = true;
+    wl_array_for_each(state,states) {
+        if (*state == XDG_TOPLEVEL_STATE_ACTIVATED) w->focused = true;
+        if (*state == XDG_TOPLEVEL_STATE_FULLSCREEN) w->pending_fullscreen = true;
+    }
 }
 static void close_requested(void *data, struct xdg_toplevel *top)
 {
@@ -200,6 +215,24 @@ bool wh_wayland_configured(const wh_window *window)
 {
     const way_window *w = wh_live_native(window);
     return w && w->ready;
+}
+
+wh_result wh_wayland_set_fullscreen(wh_window *window, bool enabled)
+{
+    void *native;
+    wh_result status = wh_native_for_mutation(window,&native);
+    if (status != WH_OK) return status;
+    way_window *w = native;
+    if (!w->shown || !w->ready) return WH_INVALID_STATE;
+    if (enabled) xdg_toplevel_set_fullscreen(w->top,NULL);
+    else xdg_toplevel_unset_fullscreen(w->top);
+    return WH_OK;
+}
+
+bool wh_wayland_fullscreen(const wh_window *window)
+{
+    const way_window *w = wh_live_native(window);
+    return w && w->ready && w->fullscreen;
 }
 
 wh_result wh_wayland_initialize(void)

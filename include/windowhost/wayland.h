@@ -36,6 +36,10 @@ struct wl_display *wh_wayland_display(void);
 struct wl_shm *wh_wayland_shm(void);
 struct wl_surface *wh_wayland_surface(const wh_window *window);
 bool wh_wayland_configured(const wh_window *window);
+/* 表示済みの窓の全画面化を要求する。WH_OK は要求を送れたことだけを表す。
+   コンポジターが configure で確定した状態を別途照会する。 */
+wh_result wh_wayland_set_fullscreen(wh_window *window, bool enabled);
+bool wh_wayland_fullscreen(const wh_window *window);
 #ifdef __cplusplus
 }
 #endif

@@ -89,6 +89,10 @@ wh_result wh_input_set_key_repeat(wh_input *input, double delay, double interval
  * input takes the keys it understands first. */
 wh_result wh_input_set_key_priority(wh_input *input, bool first);
 
+/* キー解放の通知を追加する。NULL で解除。フォーカス喪失時は押下を取り消す。 */
+typedef void (*wh_key_release)(void *userdata, const wh_key *key);
+wh_result wh_input_set_key_release(wh_input *input, wh_key_release release);
+
 typedef enum {
     WH_CURSOR_ARROW,
     WH_CURSOR_TEXT,

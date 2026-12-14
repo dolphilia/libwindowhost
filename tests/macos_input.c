@@ -14,10 +14,18 @@
 } while (0)
 
 typedef struct {
+    int releases;
     int commands;
     wh_command last;
     bool extend;
 } record;
+
+static void on_release(void *userdata, const wh_key *key)
+{
+    record *seen = userdata;
+    CHECK(key->native_code == 12 && !key->repeat && key->characters[0] == 'q');
+    ++seen->releases;
+}
 
 static bool on_command(void *userdata, wh_command command, bool extend)
 {
@@ -49,6 +57,14 @@ int main(void)
     CHECK(wh_input_create(window, &callbacks, &seen, &input) == WH_OK);
     void *view = wh_macos_input_view(input);
     CHECK(view);
+    CHECK(wh_input_set_key_release(NULL, on_release) == WH_INVALID_ARGUMENT);
+    CHECK(wh_input_set_key_release(input, on_release) == WH_OK);
+    libcocoa_ref up = libcocoa_key_event(wh_macos_window(window), "q", 12, false, false);
+    CHECK(up);
+    ((void (*)(void *, SEL, void *))objc_msgSend)(view, sel_registerName("keyUp:"), up);
+    CHECK(seen.releases == 1);
+    CHECK(wh_input_set_key_release(input, NULL) == WH_OK);
+    libcocoa_release(up);
 
     perform(view, "moveUp:");
     CHECK(seen.commands == 1 && seen.last == WH_COMMAND_MOVE_UP && !seen.extend);

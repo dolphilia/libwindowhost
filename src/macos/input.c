@@ -7,6 +7,7 @@
 struct wh_input {
     libcocoa_ref view;
     wh_input_callbacks callbacks;
+    wh_key_release release;
     void *userdata;
 };
 
@@ -76,6 +77,21 @@ static bool on_key(void *context, const libcocoa_input_key *native)
     wh_input *input = context;
     const wh_key key = {native->key_code, modifiers_from_native(native->modifiers), native->characters, native->repeat};
     return input->callbacks.key && input->callbacks.key(input->userdata, &key);
+}
+
+static void on_release(void *context, const libcocoa_input_key *native)
+{
+    wh_input *input = context;
+    const wh_key key = {native->key_code, modifiers_from_native(native->modifiers), native->characters, false};
+    if (input->release) input->release(input->userdata, &key);
+}
+
+wh_result wh_input_set_key_release(wh_input *input, wh_key_release release)
+{
+    if (!input) return WH_INVALID_ARGUMENT;
+    if (!libcocoa_input_view_set_key_release(input->view, release ? on_release : NULL)) return WH_PLATFORM_ERROR;
+    input->release = release;
+    return WH_OK;
 }
 
 static bool on_command(void *context, const char *selector)

@@ -1,6 +1,7 @@
 #ifndef WINDOWHOST_INPUT_H
 #define WINDOWHOST_INPUT_H
 
+#include <stddef.h>
 #include <windowhost/windowhost.h>
 
 #ifdef __cplusplus

@@ -1,10 +1,10 @@
+#include <windowhost/macos_input.h>
 #include <libcocoa/input_view.h>
 #include <libcocoa/windows.h>
 #include <objc/message.h>
 #include <objc/runtime.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <windowhost/macos_input.h>
 
 #define CHECK(expression) do { \
     if (!(expression)) { \

@@ -60,6 +60,14 @@ done
 - **既存の AppKit 親窓**。`wh_macos_palette_create` は、ホストが所有する `NSWindow` にボーダーレスのパレットを追加します。`wh_window_options.owner` には `NULL` を渡し、親窓は引数で指定します。親窓のデリゲートはホストが管理します。最小化ではパレットを一時的に隠し、復元すると直前の表示要求を反映します。親窓を閉じると子が閉じ、`WH_CLOSED` の後に `wh_window_destroy` でハンドルを回収します。ホストは親窓を解放する前に AppKit の閉鎖処理を行います。`wh_macos_set_content_origin` の座標は、主画面の左下を原点とする AppKit の画面ポイントです。閉鎖通知やキー状態の通知中に別の変更を行う場合は、イベントループへ戻してから実行します。
 - **ホストが組み立てた子窓**。`wh_macos_attach_child` は、ホストが生成した非表示の子窓を親窓に関連づけます。先に子窓の `releasedWhenClosed` を `NO` にします。ホストは既存のビューとデリゲートを保持し、ライブラリは表示・前面化・親の閉鎖を扱います。AppKit側で子を閉じた場合も `WH_CLOSED` が届き、Cハンドルは呼び出し元が破棄します。
 
+## Linux の Wayland
+
+`-DWINDOWHOST_WAYLAND=ON` で構成します。C17、wayland-client 1.18 以降、wayland-protocols、wayland-scanner と pkg-config が必要です。API は [wayland.h](include/windowhost/wayland.h) を参照してください。
+
+1. UI スレッドから `wh_wayland_initialize` を呼び、コンテキストと窓を作ります。`wh_window_set_shown` で表示を要求し、`wh_wayland_configured` が真になるまでホストが `wh_wayland_dispatch` を呼びます。
+2. `wh_wayland_surface` と `wh_wayland_shm` を借りて描きます。出力先の倍率が変わったら共通のメトリクスで描き直します。フォーカスはコンポジターの通知で確定します。明示的なアクティブ化要求と小数倍率、Linux 用の共通入力は未対応です。
+3. 待機はミリ秒単位で、0 はポーリング、-1 は無期限です。別スレッドから `wh_wayland_wake` を使えます。終了前に起床元を停止し、描画先を切り離してから窓とコンテキストを破棄し、`wh_wayland_shutdown` を呼びます。
+
 ## 自前描画ホストの入力（Windows）
 
 `windowhost::input` をリンクし、GUI スレッドで `wh_input_create` に窓を渡します。借用 HWND に入力用サブクラスを1つだけ取り付けます。閉鎖前に `wh_input_destroy` で外します。ポインターは DPI から論理座標に変換し、ドラッグ中は捕捉します。ホイールの単位は行です。

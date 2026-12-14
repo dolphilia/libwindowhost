@@ -62,11 +62,13 @@ done
 
 ## Linux の Wayland
 
-`-DWINDOWHOST_WAYLAND=ON` で構成します。C17、wayland-client 1.18 以降、wayland-protocols、wayland-scanner と pkg-config が必要です。API は [wayland.h](include/windowhost/wayland.h) を参照してください。
+`-DWINDOWHOST_WAYLAND=ON` で構成します。C17、wayland-client 1.18 以降、wayland-protocols、wayland-scanner、libxkbcommon、linux/input-event-codes.h と pkg-config が必要です。API は [wayland.h](include/windowhost/wayland.h) を参照してください。
 
 1. UI スレッドから `wh_wayland_initialize` を呼び、コンテキストと窓を作ります。`wh_window_set_shown` で表示を要求し、`wh_wayland_configured` が真になるまでホストが `wh_wayland_dispatch` を呼びます。
-2. `wh_wayland_surface` と `wh_wayland_shm` を借りて描きます。出力先の倍率が変わったら共通のメトリクスで描き直します。フォーカスはコンポジターの通知で確定します。明示的なアクティブ化要求と小数倍率、Linux 用の共通入力は未対応です。
+2. `wh_wayland_surface` と `wh_wayland_shm` を借りて描きます。出力先の倍率が変わったら共通のメトリクスで描き直します。フォーカスはコンポジターの通知で確定します。明示的なアクティブ化要求と小数倍率は未対応です。
 3. 待機はミリ秒単位で、0 はポーリング、-1 は無期限です。別スレッドから `wh_wayland_wake` を使えます。終了前に起床元を停止し、描画先を切り離してから窓とコンテキストを破棄し、`wh_wayland_shutdown` を呼びます。
+
+共通入力は `windowhost::input` をリンクし、窓ごとに `wh_input_create` で登録し、窓を閉じる前に `wh_input_destroy` します。全窓で最初の `wl_seat`（第3版以降）を共有し、押下・解放、修飾キー、編集コマンド、ドラッグ、スクロールを通知します。`wh_input_take_focus` はキーボードのフォーカスが届くまで `WH_INVALID_STATE` を返します。独自のキー反復と領域別カーソルは未対応です。文字入力の確定は IME 側で扱います。単体試験には XKB の配列データも必要です。
 
 ## 自前描画ホストの入力（Windows）
 

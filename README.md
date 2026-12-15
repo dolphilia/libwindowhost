@@ -1,5 +1,13 @@
 # libwindowhost
 
+> [!NOTE]
+> **開発は [reml-lang/native の libwindowhost](https://github.com/reml-lang/native/tree/main/libraries/libwindowhost) に移りました。**
+> `git clone https://github.com/reml-lang/native.git` で取得し、`libraries/libwindowhost` から単独でビルドできます。依存関係とビルド方法は[移行手順](https://github.com/reml-lang/native/blob/main/docs/migration.md)を参照してください。
+>
+> [移行前の最終版 `6a28e78e`](https://github.com/dolphilia/libwindowhost/commit/6a28e78ee2f0ce29cf0d4cc7a35275d03be8af8b) に対応するのは[移行先の `16f0cbca`](https://github.com/reml-lang/native/tree/16f0cbcaa8e75bb9d365e9470630461984b509f5/libraries/libwindowhost) です。旧版にはその版のライセンスが適用されます。
+>
+> 外部からの変更提案・不具合報告と、脆弱性の非公開報告は現在受け付けていません。最新の受付状況は[開発案内](https://github.com/reml-lang/native/blob/main/CONTRIBUTING.md)と[セキュリティ方針](https://github.com/reml-lang/native/blob/main/SECURITY.md)で確認してください。
+
 macOS のビルドには `libcocoa::libcocoa` が必要です。単体で構成するときは、インストール済みの libcocoa を `CMAKE_PREFIX_PATH` から指定します。
 
 `windowhost` は主窓と親付き補助窓を扱う C17 の静的ライブラリです。作成と表示、閉鎖の保留と決定、フォーカス要求、内容領域のサイズと表示倍率を公開 C API で扱います。
